@@ -1,0 +1,407 @@
+-- Таблица Client
+CREATE TABLE Client (
+    client_id BIGSERIAL PRIMARY KEY,
+    last_name VARCHAR(100) NOT NULL,
+    first_name VARCHAR(50) NOT NULL,
+    patronymic VARCHAR(50) NOT NULL,
+    gender CHAR(1) NOT NULL CHECK (gender IN ('M', 'F')),
+    phone VARCHAR(20),
+    email VARCHAR(255),
+    is_regular BOOLEAN NOT NULL DEFAULT FALSE,
+    discount_percent DECIMAL(3,1) NOT NULL DEFAULT 0.0
+);
+
+-- Таблица ServiceCategories
+CREATE TABLE ServiceCategories (
+    category_id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    description TEXT
+);
+
+-- Таблица Services
+CREATE TABLE Services (
+    service_id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    gender CHAR(1) NOT NULL CHECK (gender IN ('M', 'F')),
+    base_price NUMERIC(6,2) NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+-- Таблица ServiceCategoryMapping
+CREATE TABLE ServiceCategoryMapping (
+    mapping_id BIGSERIAL PRIMARY KEY,
+    service_id BIGINT NOT NULL REFERENCES Services(service_id),
+    category_id BIGINT NOT NULL REFERENCES ServiceCategories(category_id)
+);
+
+-- Таблица ServicePricesHistory
+CREATE TABLE ServicePricesHistory (
+    price_history_id BIGSERIAL PRIMARY KEY,
+    service_id BIGINT NOT NULL REFERENCES Services(service_id),
+    effective_date DATE NOT NULL,
+    price NUMERIC(6,2) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- Таблица Branches
+CREATE TABLE Branches (
+    branch_id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    address TEXT NOT NULL,
+    phone VARCHAR(20) NOT NULL,
+    manager_id BIGINT
+);
+
+-- Таблица Staff
+CREATE TABLE Staff (
+    staff_id BIGSERIAL PRIMARY KEY,
+    last_name VARCHAR(100) NOT NULL,
+    first_name VARCHAR(50) NOT NULL,
+    patronymic VARCHAR(50) NOT NULL,
+    position VARCHAR(50) NOT NULL,
+    branch_id BIGINT NOT NULL REFERENCES Branches(branch_id),
+    hire_date DATE NOT NULL,
+    salary NUMERIC(8,2) NOT NULL
+);
+
+-- Обновляем Branches: добавляем внешний ключ после создания Staff
+ALTER TABLE Branches ADD CONSTRAINT fk_manager FOREIGN KEY (manager_id) REFERENCES Staff(staff_id);
+
+-- Таблица BranchStaff (для гибкого назначения персонала)
+CREATE TABLE BranchStaff (
+    assignment_id BIGSERIAL PRIMARY KEY,
+    staff_id BIGINT NOT NULL REFERENCES Staff(staff_id),
+    branch_id BIGINT NOT NULL REFERENCES Branches(branch_id),
+    assigned_from DATE NOT NULL,
+    assigned_to DATE
+);
+
+-- Таблица Appointments
+CREATE TABLE Appointments (
+    appointment_id BIGSERIAL PRIMARY KEY,
+    client_id BIGINT NOT NULL REFERENCES Client(client_id),
+    service_id BIGINT NOT NULL REFERENCES Services(service_id),
+    appointment_date DATE NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    status VARCHAR(20) NOT NULL CHECK (status IN ('SCHEDULED', 'COMPLETED', 'CANCELED')),
+    final_price NUMERIC(6,2) NOT NULL
+);
+
+-- Таблица ClientServiceLogs
+CREATE TABLE ClientServiceLogs (
+    log_id BIGSERIAL PRIMARY KEY,
+    client_id BIGINT NOT NULL REFERENCES Client(client_id),
+    service_id BIGINT NOT NULL REFERENCES Services(service_id),
+    appointment_id BIGINT NOT NULL REFERENCES Appointments(appointment_id),
+    service_date DATE NOT NULL,
+    price_paid NUMERIC(6,2) NOT NULL,
+    discount_applied BOOLEAN NOT NULL,
+    next_appointment DATE
+);
+
+-- Таблица Discounts
+CREATE TABLE Discounts (
+    discount_id BIGSERIAL PRIMARY KEY,
+    client_id BIGINT NOT NULL REFERENCES Client(client_id),
+    discount_percent DECIMAL(3,1) NOT NULL,
+    effective_from DATE NOT NULL,
+    expires_at DATE,
+    reason TEXT
+);
+
+-- Таблица Payments
+CREATE TABLE Payments (
+    payment_id BIGSERIAL PRIMARY KEY,
+    appointment_id BIGINT NOT NULL REFERENCES Appointments(appointment_id),
+    client_id BIGINT NOT NULL REFERENCES Client(client_id),
+    payment_date DATE NOT NULL,
+    amount NUMERIC(6,2) NOT NULL,
+    payment_method VARCHAR(20) NOT NULL CHECK (payment_method IN ('CASH', 'CARD', 'ONLINE')),
+    is_refunded BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+-- Таблица InventoryItems
+CREATE TABLE InventoryItems (
+    item_id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    category VARCHAR(50) NOT NULL,
+    unit_price NUMERIC(6,2) NOT NULL,
+    stock_quantity INTEGER NOT NULL
+);
+
+-- Таблица PurchaseOrders
+CREATE TABLE PurchaseOrders (
+    order_id BIGSERIAL PRIMARY KEY,
+    supplier_name VARCHAR(255) NOT NULL,
+    order_date DATE NOT NULL,
+    total_amount NUMERIC(8,2) NOT NULL,
+    status VARCHAR(20) NOT NULL CHECK (status IN ('PENDING', 'RECEIVED', 'PAID'))
+);
+
+-- Таблица OrderItems
+CREATE TABLE OrderItems (
+    order_item_id BIGSERIAL PRIMARY KEY,
+    order_id BIGINT NOT NULL REFERENCES PurchaseOrders(order_id),
+    item_id BIGINT NOT NULL REFERENCES InventoryItems(item_id),
+    quantity INTEGER NOT NULL,
+    unit_price NUMERIC(6,2) NOT NULL
+);
+
+-- Таблица Reports
+CREATE TABLE Reports (
+    report_id BIGSERIAL PRIMARY KEY,
+    branch_id BIGINT NOT NULL REFERENCES Branches(branch_id),
+    report_date DATE NOT NULL,
+    total_revenue NUMERIC(10,2) NOT NULL,
+    total_clients INTEGER NOT NULL,
+    avg_discount DECIMAL(3,1) NOT NULL
+);
+
+-- Таблица ClientFeedback
+CREATE TABLE ClientFeedback (
+    feedback_id BIGSERIAL PRIMARY KEY,
+    client_id BIGINT NOT NULL REFERENCES Client(client_id),
+    appointment_id BIGINT NOT NULL REFERENCES Appointments(appointment_id),
+    rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    comment TEXT,
+    submitted_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- Таблица Users
+CREATE TABLE Users (
+    user_id BIGSERIAL PRIMARY KEY,
+    username VARCHAR(50) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    full_name VARCHAR(255) NOT NULL,
+    role VARCHAR(20) NOT NULL CHECK (role IN ('ADMIN', 'MANAGER', 'STAFF')),
+    branch_id BIGINT REFERENCES Branches(branch_id),
+    active BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+-- Таблица AuditLog
+CREATE TABLE AuditLog (
+    log_id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    action VARCHAR(50) NOT NULL CHECK (action IN ('CREATE', 'UPDATE', 'DELETE')),
+    table_name VARCHAR(50) NOT NULL,
+    record_id BIGINT NOT NULL,
+    old_data JSONB,
+    new_data JSONB,
+    timestamp TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- Таблица SystemSettings
+CREATE TABLE SystemSettings (
+    setting_id BIGSERIAL PRIMARY KEY,
+    key_name VARCHAR(100) NOT NULL UNIQUE,
+    value TEXT NOT NULL,
+    description TEXT,
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- 1. Client (20+)
+INSERT INTO Client (last_name, first_name, patronymic, gender, phone, email, is_regular, discount_percent)
+SELECT
+    'Фамилия' || i,
+    'Имя' || i,
+    'Отчество' || i,
+    CASE WHEN i % 2 = 0 THEN 'M' ELSE 'F' END,
+    '+790012345' || LPAD(i::TEXT, 2, '0'),
+    'client' || i || '@example.com',
+    (i % 5 = 0),
+    CASE WHEN i % 5 = 0 THEN 5.0 ELSE 0.0 END
+FROM generate_series(1, 25) AS i;
+
+-- 2. ServiceCategories (20+)
+INSERT INTO ServiceCategories (name, description)
+SELECT
+    'Категория ' || i,
+    'Описание категории ' || i
+FROM generate_series(1, 20) AS i;
+
+-- 3. Services (20+)
+INSERT INTO Services (name, gender, base_price, is_active)
+SELECT
+    'Услуга ' || i,
+    CASE WHEN i % 2 = 0 THEN 'M' ELSE 'F' END,
+    (500 + i * 25)::NUMERIC(6,2),
+    TRUE
+FROM generate_series(1, 25) AS i;
+
+-- 4. ServiceCategoryMapping (20+)
+INSERT INTO ServiceCategoryMapping (service_id, category_id)
+SELECT
+    s.service_id,
+    c.category_id
+FROM (SELECT service_id FROM Services LIMIT 20) s
+CROSS JOIN (SELECT category_id FROM ServiceCategories LIMIT 20) c
+LIMIT 25;
+
+-- 5. ServicePricesHistory (20+)
+INSERT INTO ServicePricesHistory (service_id, effective_date, price)
+SELECT
+    service_id,
+    CURRENT_DATE - (i * 30),
+    base_price * (1 - (i * 0.02))
+FROM Services, generate_series(0, 1) i
+LIMIT 25;
+
+-- 6. Branches (20+)
+INSERT INTO Branches (name, address, phone)
+SELECT
+    'Филиал ' || i,
+    'Адрес ' || i,
+    '+749512345' || LPAD(i::TEXT, 2, '0')
+FROM generate_series(1, 20) AS i;
+
+-- 7. Staff (20+)
+INSERT INTO Staff (last_name, first_name, patronymic, position, branch_id, hire_date, salary)
+SELECT
+    'Сотрудник' || i,
+    'Имя' || i,
+    'Отчество' || i,
+    CASE WHEN i % 3 = 0 THEN 'Парикмахер' WHEN i % 3 = 1 THEN 'Администратор' ELSE 'Мастер' END,
+    ((i - 1) % 20 + 1)::BIGINT,
+    CURRENT_DATE - (i * 30),
+    (30000 + i * 1000)::NUMERIC(8,2)
+FROM generate_series(1, 25) AS i;
+
+-- Обновим manager_id в Branches (привяжем по одному менеджеру)
+UPDATE Branches SET manager_id = (
+    SELECT staff_id FROM Staff WHERE Staff.branch_id = Branches.branch_id LIMIT 1
+);
+
+-- 8. BranchStaff (20+)
+INSERT INTO BranchStaff (staff_id, branch_id, assigned_from)
+SELECT
+    staff_id,
+    branch_id,
+    hire_date
+FROM Staff
+LIMIT 25;
+
+-- 9. Appointments (20+)
+INSERT INTO Appointments (client_id, service_id, appointment_date, start_time, end_time, status, final_price)
+SELECT
+    (i % 25 + 1)::BIGINT,
+    (i % 25 + 1)::BIGINT,
+    CURRENT_DATE + (i % 30),
+    '10:00'::TIME + (i % 8 || ' hours')::INTERVAL,
+    '10:00'::TIME + (i % 8 + 1 || ' hours')::INTERVAL,
+    CASE WHEN i % 4 = 0 THEN 'CANCELED' WHEN i % 4 = 1 THEN 'SCHEDULED' ELSE 'COMPLETED' END,
+    (SELECT base_price FROM Services WHERE service_id = (i % 25 + 1)) * (1 - (SELECT discount_percent FROM Client WHERE client_id = (i % 25 + 1)) / 100)
+FROM generate_series(1, 30) AS i;
+
+-- 10. ClientServiceLogs (20+)
+INSERT INTO ClientServiceLogs (client_id, service_id, appointment_id, service_date, price_paid, discount_applied)
+SELECT
+    a.client_id,          -- явно указываем таблицу
+    a.service_id,
+    a.appointment_id,
+    a.appointment_date AS service_date,
+    a.final_price AS price_paid,
+    (c.discount_percent > 0) AS discount_applied
+FROM Appointments a
+JOIN Client c ON a.client_id = c.client_id
+LIMIT 25;
+
+-- 11. Discounts (20+)
+INSERT INTO Discounts (client_id, discount_percent, effective_from, expires_at, reason)
+SELECT
+    client_id,
+    5.0 + (i % 10),
+    CURRENT_DATE - (i * 10),
+    CURRENT_DATE + (i * 20),
+    'Промо-акция ' || i
+FROM (SELECT client_id FROM Client WHERE is_regular = TRUE LIMIT 20) c,
+     generate_series(1, 20) i
+LIMIT 25;
+
+-- 12. Payments (20+)
+INSERT INTO Payments (appointment_id, client_id, payment_date, amount, payment_method, is_refunded)
+SELECT
+    appointment_id,
+    client_id,
+    appointment_date,
+    final_price,
+    CASE WHEN i % 3 = 0 THEN 'CASH' WHEN i % 3 = 1 THEN 'CARD' ELSE 'ONLINE' END,
+    FALSE
+FROM Appointments, generate_series(1,1) i
+LIMIT 25;
+
+-- 13. InventoryItems (20+)
+INSERT INTO InventoryItems (name, category, unit_price, stock_quantity)
+SELECT
+    'Товар ' || i,
+    CASE WHEN i % 4 = 0 THEN 'Шампуни' WHEN i % 4 = 1 THEN 'Ножницы' WHEN i % 4 = 2 THEN 'Бальзамы' ELSE 'Расходники' END,
+    (100 + i * 15)::NUMERIC(6,2),
+    (50 + i * 2)
+FROM generate_series(1, 25) AS i;
+
+-- 14. PurchaseOrders (20+)
+INSERT INTO PurchaseOrders (supplier_name, order_date, total_amount, status)
+SELECT
+    'Поставщик ' || i,
+    CURRENT_DATE - (i * 5),
+    (1000 + i * 200)::NUMERIC(8,2),
+    CASE WHEN i % 3 = 0 THEN 'PAID' WHEN i % 3 = 1 THEN 'RECEIVED' ELSE 'PENDING' END
+FROM generate_series(1, 20) AS i;
+
+-- 15. OrderItems (20+)
+INSERT INTO OrderItems (order_id, item_id, quantity, unit_price)
+SELECT
+    (i % 20 + 1)::BIGINT,
+    (i % 25 + 1)::BIGINT,
+    (i % 10 + 1),
+    (SELECT unit_price FROM InventoryItems WHERE item_id = (i % 25 + 1))
+FROM generate_series(1, 30) AS i;
+
+-- 16. Reports (20+)
+INSERT INTO Reports (branch_id, report_date, total_revenue, total_clients, avg_discount)
+SELECT
+    (i % 20 + 1)::BIGINT,
+    DATE_TRUNC('month', CURRENT_DATE - (i % 12 || ' months')::INTERVAL)::DATE,
+    (50000 + i * 1000)::NUMERIC(10,2),
+    (100 + i * 5),
+    (2.0 + (i % 5))
+FROM generate_series(1, 25) AS i;
+
+-- 17. ClientFeedback (20+)
+INSERT INTO ClientFeedback (client_id, appointment_id, rating, comment)
+SELECT
+    client_id,
+    appointment_id,
+    (3 + (i % 3))::INTEGER,
+    'Комментарий ' || i
+FROM Appointments, generate_series(1,1) i
+WHERE status = 'COMPLETED'
+LIMIT 25;
+
+-- 18. Users (20+)
+INSERT INTO Users (username, password_hash, full_name, role, branch_id, active)
+SELECT
+    'user' || i,
+    '$2b$12$examplehash', -- фиктивный хеш
+    'Пользователь ' || i,
+    CASE WHEN i % 3 = 0 THEN 'ADMIN' WHEN i % 3 = 1 THEN 'MANAGER' ELSE 'STAFF' END,
+    CASE WHEN i % 3 = 0 THEN NULL ELSE ((i % 20 + 1)::BIGINT) END,
+    TRUE
+FROM generate_series(1, 25) AS i;
+
+-- 19. AuditLog (20+)
+INSERT INTO AuditLog (user_id, action, table_name, record_id)
+SELECT
+    (i % 25 + 1)::BIGINT,
+    CASE WHEN i % 3 = 0 THEN 'CREATE' WHEN i % 3 = 1 THEN 'UPDATE' ELSE 'DELETE' END,
+    'Client',
+    (i % 25 + 1)::BIGINT
+FROM generate_series(1, 25) AS i;
+
+-- 20. SystemSettings (20+)
+INSERT INTO SystemSettings (key_name, value, description)
+SELECT
+    'SETTING_' || i,
+    'value_' || i,
+    'Описание настройки ' || i
+FROM generate_series(1, 20) AS i;
